@@ -4,13 +4,13 @@
 
 **徒步膝关节外骨骼的疲劳检测与安全决策**
 
-外骨骼负责测量，App 负责判断，在膝盖受伤之前提醒你
+MotionLoop 在地瓜 RDK X5 上实时感知膝关节负荷，在膝盖受伤之前提醒你
 
 [![Swift](https://img.shields.io/badge/Swift-5.9+-F05138?logo=swift&logoColor=white)](https://www.swift.org)
 [![Platform](https://img.shields.io/badge/iOS_17_%7C_macOS_14-000000?logo=apple&logoColor=white)](#6-复现说明)
 [![Tests](https://img.shields.io/badge/tests-26_passed-4C8163)](#5-测试结果)
 [![Dependencies](https://img.shields.io/badge/third--party_deps-0-4C8163)](#版本与依赖)
-[![Hardware](https://img.shields.io/badge/RDK_X5-%E5%A4%96%E9%AA%A8%E9%AA%BC%E4%B8%BB%E6%8E%A7-C24A3E)](#2-方案架构)
+[![Hardware](https://img.shields.io/badge/RDK_X5-MotionLoop-C24A3E)](#2-方案架构)
 
 `#DDC2026` `#地瓜机器人`
 
@@ -22,7 +22,7 @@
 &nbsp;&nbsp;
 <img src="docs/images/ui/descent-impact.png" alt="调整前后冲击对比" width="32%" />
 
-<sub>外骨骼测到下台阶大冲击 → App 提示“冲击过大” → 改为一级一级下台阶后，冲击明显变小（右腿外骨骼楼梯实测数据）</sub>
+<sub>RDK X5 上的 MotionLoop 测到下台阶大冲击 → 提示“冲击过大” → 改为一级一级下台阶后，冲击明显变小（右腿外骨骼楼梯实测数据，App 显示界面）</sub>
 
 </div>
 
@@ -33,7 +33,7 @@
 | **6 / 6** 次都在两级下台阶<br/><sub>一级下台阶 0 次误报</sub> | **−63%**<br/><sub>冲击峰值中位数 69.0 → 25.4 m/s²</sub> | **26** 个全部通过<br/><sub>含 10 个闭环测试</sub> | **0**<br/><sub>只用 Apple 系统框架</sub> |
 
 > [!NOTE]
-> 本仓库是 WUDAX 项目公开的**核心与可复现部分**：外骨骼数据解码、下台阶冲击闭环、疲劳规则引擎、端侧 Agent 编排，以及配套的 SwiftUI 界面。外骨骼端（地瓜 RDK X5）上的控制和助力算法属于商业机密，不在本仓库；完整 iOS App 的其余部分（地图、HealthKit、端侧大模型资源等）也不在本仓库。
+> 本仓库公开的是 MotionLoop 的**数据协议、判定规则和可视化**：App 端的协议解码、与板端同一规则的参考实现、下台阶冲击显示页、疲劳规则引擎、端侧 Agent 编排和配套 SwiftUI 界面。MotionLoop 在 RDK X5 上的实现，以及控制和助力算法属于商业机密，不在本仓库；完整 iOS App 的其余部分（地图、HealthKit、端侧大模型资源等）也不在本仓库。
 
 ## 📺 演示视频
 
@@ -55,13 +55,13 @@
 
 **问题。** 长距离徒步中，膝关节的离心负荷（下坡、下楼时肌肉一边用力一边被拉长）是疲劳和膝痛的主要来源，但徒步者往往在疼痛出现后才意识到。到那时，人可能已经越过了“不可逆点”，只能硬撑着走完剩下的长下坡。
 
-**方案。** WUDAX 是一套左右腿膝关节助力外骨骼。每条腿上的地瓜 RDK X5 实时测量膝关节负荷并提供助力；手机 App 把客观负荷、主观自评（疲劳、水量、补给）和路线信息合在一起，用**确定性规则**给出“继续 / 谨慎继续 / 建议降级 / 建议撤退”，并在关键节点（长下坡前、日落前、进度落后时）主动提醒。
+**方案。** WUDAX 是一套左右腿膝关节助力外骨骼，核心是运行在每条腿地瓜 RDK X5 上的 **MotionLoop**：在板端实时计算膝关节负荷指标、识别离心事件和下台阶大冲击，并给出提醒，不依赖手机和网络。手机 App 和 Foxglove 负责把这些结果可视化；App 还会把客观负荷、主观自评（疲劳、水量、补给）和路线信息合在一起，用**确定性规则**给出“继续 / 谨慎继续 / 建议降级 / 建议撤退”。
 
 | 🥾 长下坡徒步 | 🦵 膝关节旧伤 | 🏔️ 无网络山区 |
 |---|---|---|
-| 长距离、大落差路线，尤其是长下坡路段 | 膝关节有旧伤或需要助力的徒步者 | 所有判断都在手机本地完成，不依赖网络 |
+| 长距离、大落差路线，尤其是长下坡路段 | 膝关节有旧伤或需要助力的徒步者 | 感知和判定在 RDK X5 上完成，行程建议在手机本地完成，都不依赖网络 |
 
-**比赛演示：下台阶大冲击闭环。** 下台阶时一步跨两级，膝关节受到的冲击明显更大。外骨骼测到大冲击后，App 立即在屏幕上提示“冲击过大”；使用者改为一级一级下台阶，页面上能看到每次落地的冲击降下来。
+**比赛演示：下台阶大冲击闭环。** 下台阶时一步跨两级，膝关节受到的冲击明显更大。RDK X5 上的 MotionLoop 测到大冲击后立即提示“冲击过大”（显示在 Foxglove 面板和 App 上）；使用者改为一级一级下台阶，曲线上能看到每次落地的冲击降下来。
 
 ## 2. 方案架构
 
@@ -69,18 +69,20 @@
 flowchart LR
     subgraph EXO["外骨骼（左右腿各一套）"]
         STM["自研 STM32 载板<br/>关节电机驱动 · 大腿 / 小腿 IMU"]
-        X5["地瓜 RDK X5<br/>助力控制 · 膝关节力矩估计<br/>运动负荷指标 · BLE 网关 · 实时数据发布"]
+        X5["地瓜 RDK X5 · MotionLoop<br/>负荷指标 · 离心事件 · 下台阶冲击判定<br/>助力控制 · 力矩估计 · BLE 网关"]
         STM <--> X5
     end
-    subgraph APP["iPhone App"]
+    FOX["Foxglove 桌面端<br/>实时曲线 · 冲击提示"]
+    subgraph APP["iPhone App（可视化与行程决策）"]
         BLE["BLE 连接层<br/>套装绑定 · 加密连接 · 自动重连"]
         ML["MotionLoop 解码<br/>特征帧 1 Hz · 事件帧"]
-        IMPACT["下台阶冲击闭环<br/>落地检测 · 大冲击提示 · 前后对比"]
+        IMPACT["下台阶冲击显示<br/>提示 · 每次落地 · 前后对比"]
         RULE["确定性规则引擎<br/>疲劳风险 · 受控行动"]
         AGENT["端侧 Agent<br/>只能调用白名单工具"]
         UI["界面<br/>冲击提示 · 负荷面板 · 状态自评 · 撤退决策"]
     end
     X5 -- "BLE GATT（加密）" --> BLE
+    X5 -- "Wi-Fi WebSocket" --> FOX
     X5 -- "Wi-Fi WebSocket<br/>膝角 · 小腿冲击 50 Hz" --> IMPACT
     BLE --> ML --> RULE
     SELF["主观自评<br/>疲劳 · 水量 · 补给"] --> RULE
@@ -93,22 +95,22 @@ flowchart LR
 | 模块 | 职责 |
 |---|---|
 | **自研 STM32 载板** | 驱动关节电机，采集大腿和小腿 IMU，把数据交给 RDK X5 |
-| **地瓜 RDK X5** | 外骨骼主控：运行助力控制、膝关节力矩估计和运动负荷指标计算；通过 BLE 和手机通信；通过 Wi-Fi 上的 Foxglove WebSocket 服务发布实时数据（膝角、小腿冲击等）。这部分实现不公开 |
-| **iPhone App** | 所有阈值、判断和提醒都在这里做（本仓库） |
-| **Foxglove**（调试） | 电脑上的 Foxglove 桌面端通过 Wi-Fi 连接 RDK X5，实时显示曲线和“冲击过大”提示，用于调试和现场演示 |
+| **地瓜 RDK X5** | 外骨骼主控，**MotionLoop 运行在这里**：实时计算运动负荷指标和离心事件，判定下台阶大冲击；同时运行助力控制和膝关节力矩估计。结果通过 BLE 发给手机，并通过 Wi-Fi 上的 Foxglove WebSocket 服务实时发布。这部分实现不公开 |
+| **iPhone App** | 可视化和记录 MotionLoop 的结果；结合主观自评和路线做行程级的疲劳决策（本仓库） |
+| **Foxglove**（可视化） | 电脑上的可视化工具，通过 Wi-Fi 连接 RDK X5，实时显示曲线和“冲击过大”提示，用于调试和现场演示 |
 
 > [!NOTE]
 > **为什么调试时用 Foxglove。** 调试阶段 BLE 连接还不够稳定，50 Hz 的实时曲线容易断流。为了不让调试和演示受影响，我们在 RDK X5 上通过 Wi-Fi 运行 Foxglove WebSocket 服务，用 Foxglove 桌面端看实时数据。BLE 仍是产品的正式通信方式，负责套装绑定、零位标定、助力开关和 MotionLoop。
 
 **设计原则**
 
-- 🔍 **外骨骼只负责测量，不下结论。** 阈值和建议都在 App 端，可以随时调整，不用改固件。调试阶段为了脱离蓝牙，X5 上也运行了同一套下台阶判定，结果只用于 Foxglove 显示，不会影响助力控制。
+- 🧠 **感知和判定在端侧完成。** MotionLoop 在 RDK X5 上实时计算和判定，不依赖手机和网络；App 和 Foxglove 只负责显示和记录。判定结果只用于提醒，不会改动助力控制。
 - 🛡️ **安全相关的判断只走确定性规则。** 大模型只负责组织语言和解释，模型不可用时规则照常工作。
 - 🦿 **左右腿相互独立。** 每条腿一条加密 BLE 连接，一条腿断开不影响另一条；也支持只绑定一条腿。
 
 ### 下台阶大冲击闭环
 
-本次比赛演示的最小闭环：
+运行在 RDK X5 上的最小闭环：
 
 <div align="center">
 
@@ -118,13 +120,13 @@ flowchart LR
 
 | 步骤 | 做什么 |
 |---|---|
-| 1️⃣ 测量 | 外骨骼实时发出两个量（约 50 Hz）：**小腿轴向冲击**（小腿 IMU 加速度去掉重力后沿小腿轴的分量）和**膝角** |
-| 2️⃣ 判定 | App 端 `DescentImpactDetector`，规则完全公开（见下表） |
-| 3️⃣ 提醒 | 大冲击后显示红色“冲击过大”：调试和现场演示时显示在 Foxglove 面板上；在 App 中显示 3 秒，iPhone 同时震动 |
+| 1️⃣ 测量 | RDK X5 读取 STM32 载板送来的小腿 IMU（200 Hz）和膝角，去掉重力后得到**小腿轴向冲击** |
+| 2️⃣ 判定 | RDK X5 上的 MotionLoop 实时判定（规则见下表，完全公开） |
+| 3️⃣ 提醒 | 大冲击后显示红色“冲击过大”：Foxglove 面板（调试和现场演示），或 App（3 秒，iPhone 同时震动） |
 | 4️⃣ 调整 | 使用者看到提示后改为一级一级下台阶 |
 | 5️⃣ 对比 | 以最后一次大冲击为界，统计前后的冲击峰值和落地后最大屈膝（中位数），画出每次落地的冲击和前后对比 |
 
-**判定规则**
+**判定规则**（本仓库的 `DescentImpactDetector` 是同一规则的 Swift 参考实现，用于回放复现和 App 显示）
 
 | 判断 | 条件 | 目的 |
 |---|---|---|
@@ -136,16 +138,19 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    X5["右腿 RDK X5<br/>Foxglove 话题 right_live"] -- "WebSocket<br/>knee_deg · axial_ms2" --> DET["DescentImpactDetector<br/>落地 · 大冲击"]
-    CSV["包内回放<br/>楼梯实测 50 Hz"] --> DET
-    DET --> UI["DescentImpactView<br/>冲击过大提示 · 每次落地 · 前后对比 · 实时曲线"]
+    subgraph X5["右腿 RDK X5 · MotionLoop"]
+        IMU["小腿 IMU 200 Hz · 膝角"] --> DETX["下台阶冲击判定"]
+    end
+    DETX -- "right_alert · right_descent · right_live" --> FOX["Foxglove 桌面端<br/>冲击过大指示灯 · 每次落地 · 实时曲线"]
+    DETX -- "right_live<br/>knee_deg · axial_ms2" --> APPV["App DescentImpactView<br/>提示 · 每次落地 · 前后对比"]
+    CSV["楼梯实测回放 50 Hz"] --> APPV
 ```
 
-**数据来源与显示方式**
+**显示方式**
 
-- **实时（App）**：连接 RDK X5 上的 Foxglove WebSocket 服务（`ws://<X5 地址>:8765`，子协议 `foxglove.websocket.v1`），订阅 `right_live` 话题，读取 `t_ms`、`knee_deg`、`axial_ms2`（和可选的 `tau_nm`）。X5 端只负责发数据，判定在 App 里做。
-- **调试（Foxglove）**：Foxglove 桌面端连接同一个服务，显示“冲击过大”指示灯、每次落地的冲击峰值和最大屈膝、实时冲击 / 膝角 / 力矩曲线。这里的提示由 X5 上同一套规则产生（话题 `right_alert`、`right_descent`），规则和阈值与 App 端 `DescentImpactDetector` 一致。
-- **回放**：[`descent_demo_right.csv`](Sources/WudaXFatigue/Resources/descent_demo_right.csv)，右腿外骨骼在楼梯上的实测数据（50 Hz：时刻、膝角、轴向冲击）。实测时先走了一级一步、再走了两级一步；为了演示“先大冲击、提醒后改正”，回放文件把两段按“先两级、后一级”的顺序拼接。文件里不含力矩，也不含外骨骼的控制参数。
+- **Foxglove（调试和现场演示）**：Foxglove 桌面端连接 RDK X5 上的 Foxglove WebSocket 服务（`ws://<X5 地址>:8765`），直接显示 MotionLoop 的判定结果（话题 `right_alert`、`right_descent`）和实时曲线（`right_live`：冲击、膝角、力矩）。
+- **App（实时）**：订阅同一服务的 `right_live` 话题（子协议 `foxglove.websocket.v1`），读取 `t_ms`、`knee_deg`、`axial_ms2`，用同一规则的参考实现在手机上显示每次落地和前后对比。
+- **App（回放）**：[`descent_demo_right.csv`](Sources/WudaXFatigue/Resources/descent_demo_right.csv)，右腿外骨骼在楼梯上的实测数据（50 Hz：时刻、膝角、轴向冲击）。实测时先走了一级一步、再走了两级一步；为了演示“先大冲击、提醒后改正”，回放文件把两段按“先两级、后一级”的顺序拼接。文件里不含力矩，也不含外骨骼的控制参数。
 
 > [!TIP]
 > 没有外骨骼也能完整复现：`swift test --filter DescentImpactTests` 会用回放数据跑一遍判定，得到下表的结果。
@@ -168,9 +173,9 @@ flowchart LR
 
 | 目录 | 内容 |
 |---|---|
-| [`ImpactLoop`](Sources/WudaXFatigue/ImpactLoop) | 下台阶大冲击闭环：判定规则 `DescentImpactDetector`、回放数据读取、Foxglove 实时连接、会话 `DescentImpactSession` |
+| [`ImpactLoop`](Sources/WudaXFatigue/ImpactLoop) | 下台阶大冲击：与 RDK X5 端同一规则的 Swift 参考实现 `DescentImpactDetector`、回放数据读取、Foxglove 实时连接、会话 `DescentImpactSession` |
 | [`Resources`](Sources/WudaXFatigue/Resources) | 回放用的楼梯实测数据 `descent_demo_right.csv` |
-| [`MotionLoop`](Sources/WudaXFatigue/MotionLoop) | MotionLoop 协议解码（特征帧 40 字节、事件帧 24 字节、控制回包）、对时 `MotionLoopClockSync`、跨重启累计 `MotionLoopTotals`、JSONL 记录 `MotionLoopRecorder` |
+| [`MotionLoop`](Sources/WudaXFatigue/MotionLoop) | MotionLoop 的 App 端：协议解码（特征帧 40 字节、事件帧 24 字节、控制回包）、对时 `MotionLoopClockSync`、跨重启累计 `MotionLoopTotals`、JSONL 记录 `MotionLoopRecorder` |
 | [`Rules`](Sources/WudaXFatigue/Rules) | 规则引擎：准备度、疲劳风险、受控行动 |
 | [`Agent`](Sources/WudaXFatigue/Agent) | Agent 编排：白名单工具调用 |
 | [`Models`](Sources/WudaXFatigue/Models)、[`RouteMatching`](Sources/WudaXFatigue/RouteMatching) | 路线、行程状态、疲劳档案、GPX 匹配 |
@@ -228,10 +233,11 @@ flowchart LR
 </td>
 <td valign="top">
 
-- ⭐ **下台阶大冲击闭环**：采集楼梯实测数据，比较多种指标后选出“小腿轴向冲击峰值 + 落地后最大屈膝”；RDK X5 发布实时数据；App 端实现判定、提示、前后对比和实时曲线，支持实时连接外骨骼和回放实测数据
+- ⭐ **RDK X5 上的 MotionLoop**：在板端实时计算运动负荷指标和离心事件，并新增下台阶大冲击判定（采集楼梯实测数据，比较多种指标后选出“小腿轴向冲击峰值 + 落地后最大屈膝”）；结果通过 BLE 和 Foxglove 输出
+- 可视化：Foxglove 调试面板；App 端下台阶冲击页（提示、每次落地、前后对比、实时曲线，支持回放实测数据）
 - BLE 协议 v1.1 对齐：穿戴零位标定（左右腿同时标定，带超时和查询恢复）、助力开关、控制权与配对管理、新增状态位和共用结果码
 - 左右腿一套的快速连接：广播识别、扫码 / 手动输入套装码绑定、开机自动重连、只绑一条腿和事后补绑
-- MotionLoop：协议评审与 App 修订版、X5 端实现、App 端特征帧 / 事件帧解码、对时、事件补发、地形标注、行程 JSONL 记录、运动负荷界面
+- MotionLoop 协议：评审与 App 修订版；App 端特征帧 / 事件帧解码、对时、事件补发、地形标注、行程 JSONL 记录、运动负荷界面
 - 把疲劳检测相关代码抽成本仓库这个独立 Swift Package，并补齐测试和界面预览
 
 </td>
@@ -245,7 +251,7 @@ flowchart LR
 | 本仓库单元测试（`swift test`） | ✅ 26 个通过 | 协议解码、对时、累计、规则引擎、Agent 编排、界面状态文案、下台阶大冲击（另有 1 个截图生成测试默认跳过） |
 | 下台阶大冲击测试（`DescentImpactTests`） | ✅ 10 个通过 | 合成数据（两级 / 一级 / 上台阶 / 平地）、包内回放（6 次大冲击全在两级那段）、Foxglove 消息解码 |
 | 楼梯实测 | ✅ 已完成 | 右腿外骨骼实机：一级一步、两级一步下台阶，结果见第 2 节 |
-| RDK X5 实时数据发布 | ✅ 已部署 | 右腿 X5 上运行下台阶检测，向 Foxglove 服务发布 `right_live`、`right_alert`、`right_descent` 话题 |
+| RDK X5 下台阶冲击判定 | ✅ 已部署 | 右腿 X5 上的 MotionLoop 实时判定，向 Foxglove 发布 `right_live`、`right_alert`、`right_descent` 话题 |
 | Foxglove 实时可视化 | ✅ 调试中使用 | 电脑通过 Wi-Fi 连接右腿 X5，实时查看冲击提示和曲线；BLE 不稳定时以此代替 |
 | MotionLoop X5 端 | ✅ 已部署 | 左腿 X5 上运行；在板上验证了特征值读取、对时、事件补发、地形标注 |
 | 本仓库 iOS 编译 | ✅ 通过 | `xcodebuild` 目标 iOS Simulator |
