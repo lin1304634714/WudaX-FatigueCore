@@ -68,6 +68,11 @@ struct DescentImpactView: View {
                         .frame(height: 160)
                 } else {
                     landingsChart
+                    if snapshot.comparison != nil {
+                        Text("竖线右侧：最后一次大冲击之后的落地（调整后）")
+                            .font(WDFont.caption(10))
+                            .foregroundStyle(WDColor.mist)
+                    }
                 }
             }
         }
@@ -86,12 +91,8 @@ struct DescentImpactView: View {
                 }
             if let lastHigh, lastHigh < snapshot.landings.count {
                 RuleMark(x: .value("调整", Double(lastHigh) + 0.5))
-                    .foregroundStyle(WDColor.line)
-                    .annotation(position: .top, alignment: .trailing) {
-                        Text("调整后 →")
-                            .font(WDFont.caption(9))
-                            .foregroundStyle(WDColor.mist)
-                    }
+                    .foregroundStyle(WDColor.mist)
+                    .lineStyle(StrokeStyle(lineWidth: 1))
             }
             ForEach(snapshot.landings) { landing in
                 PointMark(x: .value("第几次", Double(landing.seq)), y: .value("冲击峰值", landing.axialPeak))

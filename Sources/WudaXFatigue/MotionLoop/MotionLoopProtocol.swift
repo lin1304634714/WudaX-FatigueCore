@@ -5,10 +5,10 @@ import Foundation
 
 enum MotionLoopProtocol {
     static let version: UInt8 = 1
-    // TODO(网关): 三个 UUID 是 App 端占位值，网关分配后替换（协议 1.1 节）。
-    static let featureUUID = CBUUID(string: "4D4C0001-7C3B-4E58-9A41-2B5D8C0F7E21")
-    static let eventUUID = CBUUID(string: "4D4C0002-7C3B-4E58-9A41-2B5D8C0F7E22")
-    static let controlUUID = CBUUID(string: "4D4C0003-7C3B-4E58-9A41-2B5D8C0F7E23")
+    // 网关分配的 UUID（协议 1.1 节）。
+    static let featureUUID = CBUUID(string: "92219490-C8BE-48F7-80D3-4D4AD7C4E027")
+    static let eventUUID = CBUUID(string: "B5128E78-EE5F-44BE-88ED-863996441DC4")
+    static let controlUUID = CBUUID(string: "43322703-0F82-4164-B693-A7596C05A1C7")
 
     static let featureLength = 40
     static let eventLength = 24

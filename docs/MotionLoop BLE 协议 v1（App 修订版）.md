@@ -1,9 +1,9 @@
 # MotionLoop BLE 协议 v1（X5 ↔ App）· App 修订版
 
-状态：草案，供 App 开发。第一阶段只接**左腿**，右腿格式完全相同，以后直接复用。
+状态：X5 端已按本版实现，并部署在左腿 X5 上。第一阶段只接**左腿**，右腿格式完全相同，以后直接复用。
 本协议只定义数据怎么传，**不涉及任何阈值和建议规则**。
 
-> **本修订相对原草案的改动**（App 端提出，待 X5 确认）：
+> **本修订相对原草案的改动**（App 端提出，X5 端已确认）：
 > 1. 结果码并入 v1.1 的共用结果码总表，新增 16–18，不再另起一套编号（6.4）。
 > 2. 写入的校验和回复方式写死：能解析出 request\_id 的一律成功回 Write Response，结果走通知；连 request\_id 都解析不出时才回 GATT 错误（1.3）。
 > 3. 补充权限：三个特征值都要求加密；只读连接可以订阅、对时、补发，不能写标注（1.4）。
@@ -19,11 +19,11 @@
 
 | 特征值 | UUID | 属性 | 包长 | 频率 |
 |---|---|---|---|---|
-| MotionLoop Feature | 待网关分配，暂记 `ML_FEATURE` | Read / Notify | 40 字节 | 1 Hz |
-| MotionLoop Event | 待分配，暂记 `ML_EVENT` | Read / Notify | 24 字节 | 有事件时发；补发时最多 20 条/秒 |
-| MotionLoop Control | 待分配，暂记 `ML_CONTROL` | Write With Response / Notify | 写 4–16 字节，通知 16 字节 | 按需 |
+| MotionLoop Feature | `92219490-C8BE-48F7-80D3-4D4AD7C4E027` | Read / Notify | 40 字节 | 1 Hz |
+| MotionLoop Event | `B5128E78-EE5F-44BE-88ED-863996441DC4` | Read / Notify | 24 字节 | 有事件时发；补发时最多 20 条/秒 |
+| MotionLoop Control | `43322703-0F82-4164-B693-A7596C05A1C7` | Write With Response / Notify | 写 4–16 字节，通知 16 字节 | 按需 |
 
-UUID 分配后请直接写进本文档，并同步发给 App（v1.1 曾因 App 仍用占位 UUID 导致“暂不支持”）。
+UUID 由网关分配，App 端 `MotionLoopProtocol` 使用同样的值。
 
 ### 1.2 通用约定（沿用 v1.1）
 
@@ -262,7 +262,5 @@ controller ──旁路──▶ motion_metrics ──Feature/Event 字节──
 
 ## 9. 待定
 
-- 3 个特征值的 UUID：网关实现时生成，生成后补到本文档并同步给 App。
-- 结果码 16–18 追加进 v1.1 结果码总表，需要 X5 确认。
 - 事件判定阈值（10 N·m 开始、5 N·m 结束、50 ms）：先按这个跑通，以后根据数据调整，不影响协议格式。
 - 平地行走基本不产生信号：要用左腿模型复测后再确认，不影响协议格式。
