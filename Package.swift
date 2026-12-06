@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "WudaXFatigue",
-    platforms: [.macOS(.v13), .iOS(.v16)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [.library(name: "WudaXFatigue", targets: ["WudaXFatigue"])],
     targets: [
         .target(name: "WudaXFatigue"),

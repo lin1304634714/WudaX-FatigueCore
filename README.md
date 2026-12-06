@@ -29,6 +29,13 @@ swift test
 2. **规则引擎**（`Sources/WudaXFatigue/Rules/HikingRuleTools.swift`）：把主观疲劳、膝痛、剩余水量、心率和路线负荷合成为风险等级。可解释，可复现。
 3. **Agent 编排**（`Sources/WudaXFatigue/Agent`）：大模型只能调用白名单里的工具，比如 `evaluate_fatigue_risk`、`select_controlled_action`，安全结论始终由规则给出。
 4. **模型与示例数据**（`Models`、`RouteMatching`）：路线、行程状态、疲劳档案、GPX 匹配。
+5. **界面**（`Sources/WudaXFatigue/UI`，SwiftUI，从 App 抽出）：
+   - `CheckinCardView`：行中状态自评卡片（剩余水量、剩余补给、主观疲劳）。
+   - `RetreatDecisionView`：撤退窗口页，显示结论、触发原因、不可逆点剖面和两个选项。
+   - `MotionLoopPanelView`：运动负荷面板，显示左右腿负荷条、最近 60 秒高负荷事件、累计制动能量，并提供地形标注。
+   - `DesignSystem`：App 的配色、字体和通用组件。
+
+   原版界面直接读写 App 的行程会话和蓝牙服务；这里改为传入数据、通过回调返回操作，每个视图都附带 Xcode 预览。用 Xcode 打开 `Package.swift` 就能看预览。
 
 ## 设计原则
 
@@ -42,6 +49,7 @@ swift test
 
 ## 说明
 
-- App 中的界面、蓝牙连接和设备绑定不在本仓库。
-- `Support/SharedTypes.swift` 是从 App 抽出的共用类型，去掉了界面颜色。
+- 蓝牙连接、设备绑定和地图等其余界面不在本仓库。
+- `Support/SharedTypes.swift` 是从 App 抽出的共用类型；界面颜色放在 `UI/DesignSystem/Theme.swift` 的扩展里。
+- 最低系统版本与 App 一致：iOS 17（命令行 `swift test` 用 macOS 14）。
 - MotionLoop 的三个特征 UUID 目前仍是占位值。
