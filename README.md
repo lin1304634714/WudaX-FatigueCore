@@ -68,7 +68,7 @@ MotionLoop 在地瓜 RDK X5 上实时感知膝关节负荷，在膝盖受伤之�
 ```mermaid
 flowchart LR
     subgraph EXO["外骨骼（左右腿各一套）"]
-        STM["自研 STM32 载板<br/>关节电机驱动 · 大腿 / 小腿 IMU"]
+        STM["自研 STM32 载板<br/>关节电机驱动 · 大腿 IMU · 小腿 IMU · 编码器"]
         X5["地瓜 RDK X5 · MotionLoop<br/>负荷指标 · 离心事件 · 下台阶冲击判定<br/>助力控制 · 力矩估计 · BLE 网关"]
         STM <--> X5
     end
@@ -92,7 +92,7 @@ flowchart LR
     UI -- "助力开关 · 零位标定 · 地形标注" --> BLE
 ```
 
-- **自研 STM32 载板**：驱动关节电机，采集大腿和小腿 IMU，把数据交给 RDK X5
+- **自研 STM32 载板**：驱动关节电机，采集大腿 IMU、小腿 IMU 和关节编码器，把数据交给 RDK X5
 - **地瓜 RDK X5**：外骨骼主控，**MotionLoop 运行在这里**：实时计算运动负荷指标和离心事件，判定下台阶大冲击；同时运行助力控制和膝关节力矩估计。结果通过 BLE 发给手机，并通过 Wi-Fi 上的 Foxglove WebSocket 服务实时发布。这部分实现不公开
 - **iPhone App**：可视化和记录 MotionLoop 的结果；结合主观自评和路线做行程级的疲劳决策（本仓库）
 - **Foxglove**（可视化）：电脑上的可视化工具，通过 Wi-Fi 连接 RDK X5，实时显示曲线和“冲击过大”提示，用于调试和现场演示
@@ -108,12 +108,21 @@ flowchart LR
 
 ### MotionLoop 原理
 
-MotionLoop 的出发点是：**膝关节疲劳主要来自离心负荷**，而离心负荷要靠关节力矩和角速度一起才能看出来。外骨骼上没有力传感器，所以我们让 RDK X5 上的神经网络根据大腿、小腿 IMU 实时估计膝关节伸膝力矩 τ̂，MotionLoop 的全部负荷指标都围绕这个网络输出来设计。
+MotionLoop 的出发点是：**膝关节疲劳主要来自离心负荷**，而离心负荷要靠关节力矩和角速度一起才能看出来。外骨骼上没有力传感器，所以我们让 RDK X5 上的神经网络根据大腿 IMU、小腿 IMU 和关节编码器实时估计膝关节伸膝力矩 τ̂，MotionLoop 的全部负荷指标都围绕这个网络输出来设计。
+
+**传感器**（每条腿）
+
+| 传感器 | 用途 |
+|---|---|
+| 大腿 IMU（六轴） | 网络输入；大腿姿态（坐姿识别、穿戴零位标定时检查大腿是否竖直） |
+| 小腿 IMU（六轴） | 网络输入；去掉重力后得到小腿轴向冲击，用于下台阶判定 |
+| 关节电机编码器 | 网络输入；膝角和膝角速度 ω，用于功率分解、逐步趋势和下台阶判定 |
 
 ```mermaid
 flowchart LR
-    IMU["大腿 / 小腿 IMU<br/>（STM32 载板）"] --> NN["神经网络<br/>膝关节伸膝力矩 τ̂"]
-    KNEE["膝角 · 膝角速度 ω"] --> SYNC
+    IMU["大腿 IMU · 小腿 IMU<br/>（六轴，STM32 载板）"] --> NN["神经网络<br/>膝关节伸膝力矩 τ̂"]
+    KNEE["关节编码器<br/>膝角 · 膝角速度 ω"] --> SYNC
+    KNEE --> NN
     NN --> SYNC["时间对齐 · 同一低通滤波<br/>质量检查"]
     SYNC --> POW["功率分解 P = τ̂ · ω<br/>离心（制动） / 向心"]
     POW --> WIN["窗口指标（20 s，每秒 1 帧）<br/>伸膝 RMS · 峰值 · 制动功率"]
@@ -163,7 +172,7 @@ flowchart LR
 
 </div>
 
-1. **测量**：RDK X5 读取 STM32 载板送来的小腿 IMU（200 Hz）和膝角，去掉重力后得到**小腿轴向冲击**
+1. **测量**：RDK X5 读取 STM32 载板送来的大腿、小腿 IMU 和关节编码器：小腿 IMU（200 Hz）去掉重力后得到**小腿轴向冲击**，编码器给出**膝角**；两路 IMU 和编码器同时输入网络估计 τ̂
 2. **判定**：RDK X5 上的 MotionLoop 实时判定（规则见下表，完全公开）
 3. **提醒**：大冲击后显示红色“冲击过大”：Foxglove 面板（调试和现场演示），或 App（3 秒，iPhone 同时震动）
 4. **调整**：使用者看到提示后改为一级一级下台阶
@@ -182,7 +191,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     subgraph X5["右腿 RDK X5 · MotionLoop"]
-        IMU["小腿 IMU 200 Hz · 膝角"] --> DETX["下台阶冲击判定"]
+        IMU["小腿 IMU 200 Hz<br/>编码器膝角"] --> DETX["下台阶冲击判定"]
     end
     DETX -- "right_alert · right_descent · right_live" --> FOX["Foxglove 桌面端<br/>冲击过大指示灯 · 每次落地 · 实时曲线"]
     DETX -- "right_live<br/>knee_deg · axial_ms2" --> APPV["App DescentImpactView<br/>提示 · 每次落地 · 前后对比"]
