@@ -95,10 +95,14 @@ flowchart LR
 | **自研 STM32 载板** | 驱动关节电机，采集大腿和小腿 IMU，把数据交给 RDK X5 |
 | **地瓜 RDK X5** | 外骨骼主控：运行助力控制、膝关节力矩估计和运动负荷指标计算；通过 BLE 和手机通信；通过 Wi-Fi 上的 Foxglove WebSocket 服务发布实时数据（膝角、小腿冲击等）。这部分实现不公开 |
 | **iPhone App** | 所有阈值、判断和提醒都在这里做（本仓库） |
+| **Foxglove**（调试） | 电脑上的 Foxglove 桌面端通过 Wi-Fi 连接 RDK X5，实时显示曲线和“冲击过大”提示，用于调试和现场演示 |
+
+> [!NOTE]
+> **为什么调试时用 Foxglove。** 调试阶段 BLE 连接还不够稳定，50 Hz 的实时曲线容易断流。为了不让调试和演示受影响，我们在 RDK X5 上通过 Wi-Fi 运行 Foxglove WebSocket 服务，用 Foxglove 桌面端看实时数据。BLE 仍是产品的正式通信方式，负责套装绑定、零位标定、助力开关和 MotionLoop。
 
 **设计原则**
 
-- 🔍 **外骨骼只负责测量，不下结论。** 阈值和建议都在 App 端，可以随时调整，不用改固件。
+- 🔍 **外骨骼只负责测量，不下结论。** 阈值和建议都在 App 端，可以随时调整，不用改固件。调试阶段为了脱离蓝牙，X5 上也运行了同一套下台阶判定，结果只用于 Foxglove 显示，不会影响助力控制。
 - 🛡️ **安全相关的判断只走确定性规则。** 大模型只负责组织语言和解释，模型不可用时规则照常工作。
 - 🦿 **左右腿相互独立。** 每条腿一条加密 BLE 连接，一条腿断开不影响另一条；也支持只绑定一条腿。
 
@@ -116,7 +120,7 @@ flowchart LR
 |---|---|
 | 1️⃣ 测量 | 外骨骼实时发出两个量（约 50 Hz）：**小腿轴向冲击**（小腿 IMU 加速度去掉重力后沿小腿轴的分量）和**膝角** |
 | 2️⃣ 判定 | App 端 `DescentImpactDetector`，规则完全公开（见下表） |
-| 3️⃣ 提醒 | 大冲击后屏幕显示红色“冲击过大”3 秒，iPhone 同时震动 |
+| 3️⃣ 提醒 | 大冲击后显示红色“冲击过大”：调试和现场演示时显示在 Foxglove 面板上；在 App 中显示 3 秒，iPhone 同时震动 |
 | 4️⃣ 调整 | 使用者看到提示后改为一级一级下台阶 |
 | 5️⃣ 对比 | 以最后一次大冲击为界，统计前后的冲击峰值和落地后最大屈膝（中位数），画出每次落地的冲击和前后对比 |
 
@@ -137,9 +141,10 @@ flowchart LR
     DET --> UI["DescentImpactView<br/>冲击过大提示 · 每次落地 · 前后对比 · 实时曲线"]
 ```
 
-**两种数据来源**
+**数据来源与显示方式**
 
-- **实时**：连接 RDK X5 上的 Foxglove WebSocket 服务（`ws://<X5 地址>:8765`，子协议 `foxglove.websocket.v1`），订阅 `right_live` 话题，读取 `t_ms`、`knee_deg`、`axial_ms2`（和可选的 `tau_nm`）。X5 端只负责发数据，判定在 App 里做。
+- **实时（App）**：连接 RDK X5 上的 Foxglove WebSocket 服务（`ws://<X5 地址>:8765`，子协议 `foxglove.websocket.v1`），订阅 `right_live` 话题，读取 `t_ms`、`knee_deg`、`axial_ms2`（和可选的 `tau_nm`）。X5 端只负责发数据，判定在 App 里做。
+- **调试（Foxglove）**：Foxglove 桌面端连接同一个服务，显示“冲击过大”指示灯、每次落地的冲击峰值和最大屈膝、实时冲击 / 膝角 / 力矩曲线。这里的提示由 X5 上同一套规则产生（话题 `right_alert`、`right_descent`），规则和阈值与 App 端 `DescentImpactDetector` 一致。
 - **回放**：[`descent_demo_right.csv`](Sources/WudaXFatigue/Resources/descent_demo_right.csv)，右腿外骨骼在楼梯上的实测数据（50 Hz：时刻、膝角、轴向冲击）。实测时先走了一级一步、再走了两级一步；为了演示“先大冲击、提醒后改正”，回放文件把两段按“先两级、后一级”的顺序拼接。文件里不含力矩，也不含外骨骼的控制参数。
 
 > [!TIP]
@@ -153,6 +158,8 @@ flowchart LR
 | 判为大冲击 | 🔴 6 次 | 🟢 0 次 |
 | 冲击峰值中位数 | 69.0 m/s² | **25.4 m/s²**（−63%） |
 | 落地后最大屈膝中位数 | 44.7° | 25.8° |
+
+<!-- 调试截图（Foxglove 面板）补到这里：docs/images/debug/ -->
 
 > [!IMPORTANT]
 > 两级那段漏报 1 次（峰值 35.2 m/s²，低于 45 的阈值）。阈值是在这一名使用者、这一段楼梯上确定的，换人或换楼梯需要重新确认。
@@ -238,7 +245,8 @@ flowchart LR
 | 本仓库单元测试（`swift test`） | ✅ 26 个通过 | 协议解码、对时、累计、规则引擎、Agent 编排、界面状态文案、下台阶大冲击（另有 1 个截图生成测试默认跳过） |
 | 下台阶大冲击测试（`DescentImpactTests`） | ✅ 10 个通过 | 合成数据（两级 / 一级 / 上台阶 / 平地）、包内回放（6 次大冲击全在两级那段）、Foxglove 消息解码 |
 | 楼梯实测 | ✅ 已完成 | 右腿外骨骼实机：一级一步、两级一步下台阶，结果见第 2 节 |
-| RDK X5 实时数据发布 | ✅ 已部署 | 右腿 X5 上运行下台阶检测，向 Foxglove 服务发布 `right_live` 等话题 |
+| RDK X5 实时数据发布 | ✅ 已部署 | 右腿 X5 上运行下台阶检测，向 Foxglove 服务发布 `right_live`、`right_alert`、`right_descent` 话题 |
+| Foxglove 实时可视化 | ✅ 调试中使用 | 电脑通过 Wi-Fi 连接右腿 X5，实时查看冲击提示和曲线；BLE 不稳定时以此代替 |
 | MotionLoop X5 端 | ✅ 已部署 | 左腿 X5 上运行；在板上验证了特征值读取、对时、事件补发、地形标注 |
 | 本仓库 iOS 编译 | ✅ 通过 | `xcodebuild` 目标 iOS Simulator |
 | 完整 App 单元测试 | ✅ 57 个通过 | 在完整 App 工程中运行，包含 BLE 协议、套装绑定、MotionLoop |
@@ -292,6 +300,7 @@ RENDER_SCREENSHOTS=1 swift test --filter RenderScreenshotsTests
   - MotionLoop：特征帧、事件帧、控制。
   - 字段和 UUID 见 [`docs/MotionLoop BLE 协议 v1（App 修订版）.md`](docs/MotionLoop%20BLE%20协议%20v1（App%20修订版）.md)。
 - **下台阶冲击实时连接**：手机和右腿 X5 在同一个 Wi-Fi（或手机连 X5 开的热点），App 连接 X5 的 Foxglove WebSocket 服务 `ws://<X5 地址>:8765`，订阅 `right_live`。iOS 上连接局域网地址需要在 App 的 Info.plist 里加 `NSLocalNetworkUsageDescription`；如果明文 `ws://` 被 App Transport Security 拦截，再设置 `NSAppTransportSecurity` → `NSAllowsLocalNetworking`。
+- **Foxglove 调试**：电脑和右腿 X5 在同一个 Wi-Fi，打开 Foxglove 桌面端 → Open connection → Foxglove WebSocket → `ws://<X5 地址>:8765`，订阅 `right_live`、`right_alert`、`right_descent`。
 - **手机**：iPhone（iOS 17 及以上），需要授权蓝牙和相机（扫码）。
 
 </details>
