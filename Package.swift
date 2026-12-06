@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14), .iOS(.v17)],
     products: [.library(name: "WudaXFatigue", targets: ["WudaXFatigue"])],
     targets: [
-        .target(name: "WudaXFatigue"),
+        .target(name: "WudaXFatigue", resources: [.copy("Resources/descent_demo_right.csv")]),
         .testTarget(name: "WudaXFatigueTests", dependencies: ["WudaXFatigue"])
     ]
 )

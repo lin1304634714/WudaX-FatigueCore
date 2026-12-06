@@ -26,6 +26,8 @@
 - 膝关节有旧伤或需要助力的徒步者。
 - 无网络的山区：所有判断都在手机本地完成。
 
+**比赛演示。** 下台阶时一步跨两级，膝关节受到的冲击明显更大。外骨骼测到大冲击后，App 立即在屏幕上提示“冲击过大”，使用者改为一级一级下台阶，页面上能看到每次落地的冲击降下来。见下文“下台阶大冲击闭环”。
+
 ## 2. 方案架构
 
 ```mermaid
@@ -64,7 +66,9 @@ flowchart LR
 | `Sources/WudaXFatigue/Rules` | 规则引擎：准备度、疲劳风险、受控行动 |
 | `Sources/WudaXFatigue/Agent` | Agent 编排：白名单工具调用 |
 | `Sources/WudaXFatigue/Models`、`RouteMatching` | 路线、行程状态、疲劳档案、GPX 匹配 |
-| `Sources/WudaXFatigue/UI` | SwiftUI 界面：运动负荷面板、状态自评卡片、撤退决策页、设计系统 |
+| `Sources/WudaXFatigue/ImpactLoop` | 下台阶大冲击闭环：判定规则 `DescentImpactDetector`、回放数据读取、Foxglove 实时连接、会话 `DescentImpactSession` |
+| `Sources/WudaXFatigue/Resources` | 回放用的楼梯实测数据 `descent_demo_right.csv` |
+| `Sources/WudaXFatigue/UI` | SwiftUI 界面：运动负荷面板、状态自评卡片、撤退决策页、下台阶冲击页 `DescentImpactView`、设计系统 |
 | `Tests/WudaXFatigueTests` | 单元测试 |
 | `docs/` | MotionLoop BLE 协议（App 修订版）、闭环方案分析、AI native 开发记录 |
 
@@ -78,6 +82,46 @@ flowchart LR
   <img src="docs/images/ui/retreat-decision.png" alt="撤退决策页" width="30%" />
 </p>
 <p align="center"><sub>运动负荷面板 · 行中状态自评 · 撤退决策（由 <code>RenderScreenshotsTests</code> 渲染，示例数据）</sub></p>
+
+### 下台阶大冲击闭环（比赛演示）
+
+这是本次比赛演示的最小闭环：**测量 → 判定 → 提醒 → 调整 → 看到冲击变小**。
+
+1. **测量**：外骨骼实时发出两个量（约 50 Hz）：小腿轴向冲击（小腿 IMU 加速度去掉重力后沿小腿轴的分量）和膝角。
+2. **判定**（App 端，`DescentImpactDetector`，规则完全公开）：
+   - 轴向冲击超过 15 m/s² 时开始一次候选，在 60 ms 内取峰值。
+   - 落地前 150 ms 膝角 ≤ 15°（腿是直的，排除上台阶），落地后 400 ms 内最大屈膝 ≥ 19°（屈膝缓冲，排除平地步行），才算一次下台阶落地。
+   - 冲击峰值 ≥ 45 m/s² **且** 最大屈膝 ≥ 35° 记为大冲击。两次落地至少间隔 1 s。
+3. **提醒**：大冲击后屏幕显示红色“冲击过大”3 秒，iPhone 同时震动。演示时由人提示使用者改为一级一级下台阶。
+4. **调整后对比**：以最后一次大冲击为界，统计前后的冲击峰值和落地后最大屈膝（中位数），在页面上画出每次落地的冲击和前后对比。
+
+```mermaid
+flowchart LR
+    X5["右腿 X5<br/>Foxglove 话题 right_live"] -- "WebSocket<br/>knee_deg · axial_ms2" --> DET["DescentImpactDetector<br/>落地 · 大冲击"]
+    CSV["包内回放<br/>楼梯实测 50 Hz"] --> DET
+    DET --> UI["DescentImpactView<br/>冲击过大提示 · 每次落地 · 前后对比 · 实时曲线"]
+```
+
+两种数据来源：
+- **回放**：`Sources/WudaXFatigue/Resources/descent_demo_right.csv`，右腿外骨骼在楼梯上的实测数据（50 Hz：时刻、膝角、轴向冲击），没有外骨骼也能完整演示。原始记录里先走了一级一步、再走了两级一步；为了演示“先大冲击、提醒后改正”，回放文件把两段按“先两级、后一级”的顺序拼接。文件里不含力矩，也不含外骨骼的控制参数。
+- **实时**：连接外骨骼 X5 上的 Foxglove WebSocket 服务（`ws://<X5 地址>:8765`，子协议 `foxglove.websocket.v1`），订阅 `right_live` 话题，读取其中的 `t_ms`、`knee_deg`、`axial_ms2`（和可选的 `tau_nm`）。X5 端只负责发数据，判定在 App 里做。
+
+<p align="center">
+  <img src="docs/images/ui/descent-impact-alert.png" alt="大冲击提示" width="30%" />
+  <img src="docs/images/ui/descent-impact.png" alt="调整前后对比" width="30%" />
+</p>
+<p align="center"><sub>回放到第 3 次两级下台阶：提示“冲击过大” · 回放结束：一级下台阶后冲击明显变小（由 <code>RenderScreenshotsTests</code> 渲染，楼梯实测数据）</sub></p>
+
+回放数据上的结果（右腿，一名使用者）：
+
+| | 两级一步（调整前） | 一级一步（调整后） |
+|---|---|---|
+| 检测到的落地 | 7 次 | 11 次 |
+| 判为大冲击 | 6 次 | 0 次 |
+| 冲击峰值中位数 | 69.0 m/s² | 25.4 m/s²（下降约 63%） |
+| 落地后最大屈膝中位数 | 44.7° | 25.8° |
+
+两级那段漏报 1 次（峰值 35.2 m/s²，低于 45 的阈值）。阈值只在这一名使用者、这一段楼梯上调过，换人或换楼梯需要重新确认。
 
 ## 3. 成员贡献
 
@@ -99,12 +143,15 @@ flowchart LR
 - 左右腿一套的快速连接：广播识别、扫码 / 手动输入套装码绑定、开机自动重连、只绑一条腿和事后补绑。
 - MotionLoop：协议评审与 App 修订版、特征帧 / 事件帧解码、对时、事件补发、地形标注、行程 JSONL 记录、运动负荷界面。
 - 把疲劳检测相关代码抽成本仓库这个独立 Swift Package，并补齐测试和界面预览。
+- 下台阶大冲击闭环：在楼梯实测数据上确定判定规则和阈值，App 端实现判定、提示、前后对比和实时曲线，支持回放实测数据或通过 Foxglove WebSocket 连接外骨骼。
 
 ## 5. 测试结果
 
 | 项目 | 结果 | 说明 |
 |---|---|---|
 | 本仓库单元测试（`swift test`） | 16 个全部通过 | 协议解码、对时、累计、规则引擎、Agent 编排、界面状态文案 |
+| 下台阶大冲击测试（`DescentImpactTests`，10 个） | 【待在 Mac 上运行】 | 合成数据（两级 / 一级 / 上台阶 / 平地）、包内回放（6 次大冲击全在两级那段）、Foxglove 消息解码。同一规则的 Python 版本在回放数据上的结果与上表一致 |
+| 下台阶大冲击实机 | 【待填写】 | 右腿外骨骼 X5 已发布 `right_live` 话题；App 实时连接尚未在实机上验证 |
 | 本仓库 iOS 编译 | 通过 | `xcodebuild` 目标 iOS Simulator |
 | 完整 App 单元测试 | 57 个全部通过 | 在完整 App 工程中运行，包含 BLE 协议、套装绑定、MotionLoop |
 | 模拟器演示 | 通过 | 绑定、零位标定、助力开关、运动负荷、实时力矩，见上方截图 |
@@ -120,7 +167,7 @@ flowchart LR
 | Swift tools | 5.9 及以上（已在 Swift 6.4.2 上测试） |
 | Xcode | 已在 Xcode 27.2 上测试 |
 | 最低系统 | iOS 17 / macOS 14（命令行测试用 macOS） |
-| 第三方依赖 | 无，只用 Foundation、SwiftUI、CoreBluetooth |
+| 第三方依赖 | 无，只用系统框架 Foundation、SwiftUI、Swift Charts、CoreBluetooth |
 
 ### 运行方法
 
@@ -131,6 +178,8 @@ swift test
 ```
 
 看界面预览：用 Xcode 打开 `Package.swift`，打开 `Sources/WudaXFatigue/UI` 下任一视图文件，在画布中查看预览。
+
+演示下台阶大冲击闭环：在 App 中放入 `DescentImpactScreen()`，点“回放楼梯实测数据”（默认 4 倍速，约 80 秒）；或者填入外骨骼地址（例如 X5 开热点时为 `ws://10.42.0.1:8765`）后点“连接外骨骼”。
 
 重新生成 README 里的界面图片：
 
@@ -146,6 +195,7 @@ RENDER_SCREENSHOTS=1 swift test --filter RenderScreenshotsTests
   - v1.1：力矩遥测、设备状态、使用者 Profile、零位标定、助力控制、配对控制。
   - MotionLoop：特征帧、事件帧、控制。
   - 字段定义见 `docs/MotionLoop BLE 协议 v1（App 修订版）.md`。
+- **下台阶冲击演示**：手机和右腿 X5 在同一个 Wi-Fi（或手机连 X5 开的热点），App 连接 X5 的 Foxglove WebSocket 服务 `ws://<X5 地址>:8765`，订阅 `right_live`。iOS 上连接局域网地址需要在 App 的 Info.plist 里加 `NSLocalNetworkUsageDescription`；如果明文 `ws://` 被 App Transport Security 拦截，再设置 `NSAppTransportSecurity` → `NSAllowsLocalNetworking`。
 - **手机**：iPhone（iOS 17 及以上），需要授权蓝牙和相机（扫码）。
 
 ## 7. AI native 开发记录

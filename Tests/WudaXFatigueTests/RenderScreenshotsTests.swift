@@ -21,6 +21,8 @@ final class RenderScreenshotsTests: XCTestCase {
         try render(CheckinCardView_Previews.previews, name: "checkin-card")
         try render(RetreatDecisionView_Previews.previews, name: "retreat-decision")
         try render(MotionLoopPanelView_Previews.previews, name: "motionloop-panel")
+        try render(DescentImpactView_Previews.previews, name: "descent-impact")
+        try render(DescentImpactView_Previews.alerting, name: "descent-impact-alert")
     }
 
     private func render<V: View>(_ view: V, name: String) throws {
